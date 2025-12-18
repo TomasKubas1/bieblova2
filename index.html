@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bus Departures - Bieblova</title>
+  <style>
+    body {
+      background-color: black;
+      font-family: system-ui, sans-serif;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1rem;
+      color: white;
+      display: flex;
+      justify-content: center;
+    }
+
+    #tables-container {
+      width: 420px; /* 70 % původní šířky */
+    }
+
+    table {
+      width: 100%;
+      background-color: hsl(0 0% 10%);
+      border-collapse: collapse;
+      border-radius: 0.5em;
+      overflow: hidden;
+      margin-bottom: 1.4rem; /* zmenšeno */
+      table-layout: fixed;
+      text-align: center;
+    }
+
+    tr:nth-child(even) {
+      background-color: hsl(0 0% 20%);
+    }
+
+    th, td {
+      padding: 0.35rem 0.175rem; /* zmenšeno */
+      border-right: 1px solid hsl(0 0% 20%);
+      font-size: 0.84rem; /* th 1.2rem × 0.7, td 1rem × 0.7 */
+    }
+
+    th:last-child, td:last-child {
+      border-right: none;
+    }
+
+    th { font-size: 0.84rem; }
+    td { font-size: 0.7rem; }
+
+    p.info {
+      padding: 0.7rem; /* zmenšeno */
+      color: white;
+      background-color: hsla(39, 100%, 50%, 0.8);
+      backdrop-filter: blur(0.35rem);
+      border-radius: 0.35em;
+      font-size: 0.98rem; /* zmenšeno */
+      margin: 0.35rem 0;
+      text-align: center;
+    }
+
+    #progress {
+      width: 420px; /* 70 % původní šířky */
+      height: 0.35rem; /* 0.5rem × 0.7 */
+      background-color: hsl(0 0% 20%);
+      border-radius: 100vmax;
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 0.25s linear;
+      margin-bottom: 0.35rem;
+    }
+
+    /* Pro lepší zobrazení na mobilu */
+    @media (max-width: 450px) {
+      #tables-container {
+        width: 95%;
+      }
+      #progress {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="tables-container">
+    <div id="progress"></div>
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const fetchDataTime = 40000; // 40 sekund
+
+      async function fetchDepartures() {
+        const proxyUrl = "https://api.allorigins.win/get?url=";
+        const targetUrl = encodeURIComponent(
+          "https://www.idsjmk.cz/api/departures/busstop-by-name?busStopName=Bieblova"
+        );
+        const cacheBust = `&cacheBust=${Date.now()}`;
+
+        try {
+          const response = await fetch(proxyUrl + targetUrl + cacheBust);
+          const data = await response.json();
+          const parsedData = JSON.parse(data.contents);
+
+          if (!parsedData.stops || parsedData.stops.length === 0) {
+            showMessage("Žádné aktuální odjezdy nebo data nejsou dostupná.");
+            return;
+          }
+
+          updateTables(parsedData.stops[0].signs, parsedData.stops[0].infoText);
+        } catch (error) {
+          console.warn("Chyba při načítání dat:", error);
+          showMessage("Chyba při načítání dat. Zkusíme znovu za 40 s.");
+        }
+      }
+
+      function showMessage(text) {
+        const container = document.getElementById("tables-container");
+        container.querySelectorAll("table, p.info").forEach(el => el.remove());
+        const paragraph = document.createElement("p");
+        paragraph.classList.add("info");
+        paragraph.textContent = text;
+        container.appendChild(paragraph);
+      }
+
+      function updateTables(signs, infoText) {
+        const container = document.getElementById("tables-container");
+        container.querySelectorAll("table, p.info").forEach(el => el.remove());
+
+        signs.forEach(sign => {
+          const table = document.createElement("table");
+          table.innerHTML = `
+            <thead>
+              <tr>
+                <th>🚉</th>
+                <th>Cíl</th>
+                <th>🕒</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sign.departures.map(dep => `
+                <tr>
+                  <td>${dep.link} ${dep.lowFloor ? "🦽" : ""} ${dep.airConditioned ? "❄️" : ""}</td>
+                  <td>${dep.destinationStop}</td>
+                  <td>${dep.time}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          `;
+          container.appendChild(table);
+        });
+
+        if (infoText && infoText.length > 0) {
+          infoText.forEach(text => {
+            const paragraph = document.createElement("p");
+            paragraph.classList.add("info");
+            paragraph.textContent = text;
+            container.appendChild(paragraph);
+          });
+        }
+      }
+
+      function startProgressBar(duration) {
+        const progress = document.getElementById("progress");
+        progress.style.transform = "scaleX(0)";
+        let value = 0;
+        const interval = 100;
+
+        function update() {
+          value += interval / duration;
+          if (value > 1) value = 1;
+          progress.style.transform = `scaleX(${value})`;
+        }
+
+        const intervalId = setInterval(update, interval);
+        setTimeout(() => clearInterval(intervalId), duration);
+      }
+
+      function refreshData() {
+        fetchDepartures();
+        startProgressBar(fetchDataTime);
+      }
+
+      // první načtení
+      refreshData();
+      setInterval(refreshData, fetchDataTime);
+    });
+  </script>
+</body>
+</html>
